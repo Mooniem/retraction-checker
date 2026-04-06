@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <title>Retraction Checker</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0c0f14; --surface: #141920; --border: #1e2730;
+      --text: #e8edf5; --muted: #5a6a7e; --accent: #3b82f6;
+      --red: #ef4444; --green: #22c55e; --amber: #f59e0b;
+    }
+    body { width: 360px; background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-serif; font-size: 13px; }
+
+    /* Header */
+    .header { padding: 14px 16px 12px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; }
+    .logo { width: 30px; height: 30px; background: linear-gradient(135deg,#1d4ed8,#3b82f6); border-radius: 7px; display: flex; align-items: center; justify-content: center; font-size: 15px; flex-shrink: 0; }
+    .header-text h1 { font-size: 13px; font-weight: 700; letter-spacing: -0.01em; }
+    .header-text p { font-size: 10px; color: var(--muted); margin-top: 1px; }
+
+    /* Tabs */
+    .tabs { display: flex; border-bottom: 1px solid var(--border); }
+    .tab { flex: 1; padding: 9px 0; text-align: center; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.15s; position: relative; }
+    .tab:hover { color: var(--text); }
+    .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .tab-badge { position: absolute; top: 6px; right: calc(50% - 22px); background: #b45309; color: white; font-size: 9px; font-weight: 700; border-radius: 10px; padding: 1px 5px; min-width: 16px; display: none; }
+
+    /* Panels */
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Status card */
+    .status-card { margin: 12px; border-radius: 10px; border: 1px solid var(--border); overflow: hidden; background: var(--surface); }
+    .status-card.retracted { border-color: #7f1d1d; background: #1a0d0d; }
+    .status-card.ok { border-color: #14532d; background: #0d1a0f; }
+    .status-card.scanning { border-color: #1e3a5f; background: #0d1520; }
+    .status-card.warning { border-color: #78350f; background: #1a110a; }
+    .status-header { padding: 12px 14px; display: flex; align-items: center; gap: 10px; }
+    .status-icon { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 17px; flex-shrink: 0; }
+    .status-icon.retracted { background: rgba(239,68,68,0.15); }
+    .status-icon.ok { background: rgba(34,197,94,0.15); }
+    .status-icon.unknown { background: rgba(90,106,126,0.15); }
+    .status-icon.scanning { background: rgba(59,130,246,0.15); }
+    .status-icon.warning { background: rgba(245,158,11,0.15); }
+    .status-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+    .status-label.retracted { color: #f87171; }
+    .status-label.ok { color: #4ade80; }
+    .status-label.unknown { color: var(--muted); }
+    .status-label.scanning { color: #60a5fa; }
+    .status-label.warning { color: #fbbf24; }
+    .status-sub { font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.4; }
+    .detail-section { padding: 0 14px 10px; border-top: 1px solid rgba(255,255,255,0.05); }
+    .detail-row { padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
+    .detail-row:last-child { border-bottom: none; }
+    .detail-label { font-size: 9px; text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted); font-family: 'DM Mono', monospace; margin-bottom: 2px; }
+    .detail-value { font-size: 11px; color: var(--text); line-height: 1.4; }
+    .doi-value { font-family: 'DM Mono', monospace; font-size: 10px; color: #93c5fd; word-break: break-all; }
+    .notice-link { color: var(--amber); text-decoration: none; font-size: 11px; }
+    .notice-link:hover { text-decoration: underline; }
+
+    /* Citations tab */
+    .cite-summary { margin: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+    .cite-stats { display: flex; align-items: center; justify-content: space-around; margin-bottom: 12px; }
+    .cite-stat { text-align: center; }
+    .cite-stat-num { font-size: 26px; font-weight: 700; font-family: 'DM Mono', monospace; line-height: 1; }
+    .cite-stat-num.red { color: #f87171; }
+    .cite-stat-num.muted { color: var(--text); }
+    .cite-stat-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.07em; margin-top: 3px; }
+    .cite-divider { width: 1px; height: 36px; background: var(--border); }
+    .progress-wrap { margin-top: 4px; }
+    .progress-bar { height: 4px; background: rgba(255,255,255,0.08); border-radius: 4px; overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--accent); border-radius: 4px; transition: width 0.4s ease; }
+    .progress-label { font-size: 10px; color: var(--muted); margin-top: 5px; font-family: 'DM Mono', monospace; }
+
+    .cite-list { padding: 0 12px 12px; }
+    .cite-item { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+    .cite-item-title { font-size: 12px; font-weight: 600; color: var(--text); line-height: 1.4; margin-bottom: 4px; }
+    .cite-item-meta { font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+    .cite-item-reason { font-size: 10px; color: #f87171; font-family: 'DM Mono', monospace; }
+    .cite-item-doi { font-size: 10px; color: #93c5fd; font-family: 'DM Mono', monospace; word-break: break-all; margin-top: 3px; }
+
+    .empty-state { padding: 28px 16px; text-align: center; }
+    .empty-icon { font-size: 28px; margin-bottom: 8px; }
+    .empty-text { font-size: 12px; color: var(--muted); line-height: 1.5; }
+
+    /* Settings */
+    .settings { padding: 10px 14px; border-top: 1px solid var(--border); }
+    .settings-title { font-size: 9px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-bottom: 8px; font-family: 'DM Mono', monospace; }
+    .toggle-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+    .toggle-label { font-size: 11px; color: var(--text); }
+    .toggle { position: relative; width: 34px; height: 18px; }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; inset: 0; background: #2d3748; border-radius: 20px; cursor: pointer; transition: 0.2s; }
+    .slider::before { content: ''; position: absolute; height: 12px; width: 12px; left: 3px; top: 3px; background: #6b7280; border-radius: 50%; transition: 0.2s; }
+    input:checked + .slider { background: #1d4ed8; }
+    input:checked + .slider::before { transform: translateX(16px); background: white; }
+
+    /* Footer */
+    .footer { padding: 8px 14px; border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+    .footer-text { font-size: 10px; color: var(--muted); }
+    .clear-btn { font-size: 10px; color: var(--muted); background: none; border: 1px solid var(--border); border-radius: 4px; padding: 3px 8px; cursor: pointer; font-family: 'DM Mono', monospace; transition: 0.15s; }
+    .clear-btn:hover { color: var(--text); border-color: var(--muted); }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(59,130,246,0.2); border-top-color: #3b82f6; border-radius: 50%; animation: spin 0.8s linear infinite; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="logo">🔬</div>
+    <div class="header-text">
+      <h1>Retraction Checker</h1>
+      <p>Research integrity at a glance</p>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="paper">This Paper</div>
+    <div class="tab" data-tab="citations">
+      Citations
+      <span class="tab-badge" id="cite-badge"></span>
+    </div>
+    <div class="tab" data-tab="settings">Settings</div>
+  </div>
+
+  <!-- Paper tab -->
+  <div class="tab-panel active" id="tab-paper">
+    <div id="paper-status"></div>
+  </div>
+
+  <!-- Citations tab -->
+  <div class="tab-panel" id="tab-citations">
+    <div id="citations-content"></div>
+  </div>
+
+  <!-- Settings tab -->
+  <div class="tab-panel" id="tab-settings">
+    <div class="settings" style="border-top:none; margin-top:8px;">
+      <div class="settings-title">Display Options</div>
+      <div class="toggle-row">
+        <span class="toggle-label">Always show banner (even if clean)</span>
+        <label class="toggle"><input type="checkbox" id="alwaysShow"><span class="slider"></span></label>
+      </div>
+    </div>
+    <div class="footer" style="margin-top:4px;">
+      <span class="footer-text">Powered by CrossRef · v2.0</span>
+      <button class="clear-btn" id="clearCache">Clear cache</button>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
